@@ -1,7 +1,1 @@
-from fastapi import FastAPI
-
-app = FastAPI()
-
-@app.get("/health")
-async def health_check():
-    return {"status": "ok"}
+from fastapi import FastAPI\nimport sqlite3\n\napp = FastAPI()\n\ndb = sqlite3.connect("todos.db")\ncursor = db.cursor()\ncursor.execute('''CREATE TABLE IF NOT EXISTS todos (id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT, description TEXT, completed BOOLEAN, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)''')\ndb.commit()\ndb.close()\n\n@app.get("/health")\nasync def health_check():\n    return {"status": "ok"}
