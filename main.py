@@ -1,1 +1,55 @@
-from fastapi import FastAPI\nimport sqlite3\nfrom pydantic import BaseModel\n\napp = FastAPI()\n\ndb = sqlite3.connect("todos.db")\ncursor = db.cursor()\ncursor.execute('''CREATE TABLE IF NOT EXISTS todos (id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT, description TEXT, completed BOOLEAN, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)''')\ndb.commit()\ndb.close()\n\nclass TodoCreate(BaseModel):\n    title: str\n    description: str\n\nclass TodoUpdate(BaseModel):\n    title: str = None\n    description: str = None\n    completed: bool = None\n\nclass TodoResponse(BaseModel):\n    id: int\n    title: str\n    description: str\n    completed: bool\n    created_at: str\n\n@app.get("/todos/{id}", response_model=TodoResponse)\ndef get_todo(id: int):\n    db = sqlite3.connect("todos.db")\n    cursor = db.cursor()\n    cursor.execute("SELECT * FROM todos WHERE id = ?", (id,))\n    todo = cursor.fetchone()\n    db.close()\n    if todo is None:\n        return fastapi.HTTPException(status_code=404, detail="Todo not found")\n    return TodoResponse(id=todo[0], title=todo[1], description=todo[2], completed=todo[3], created_at=todo[4])
+from fastapi import FastAPI
+import sqlite3
+from pydantic import BaseModel
+
+app = FastAPI()
+
+db = sqlite3.connect("todos.db")
+cursor = db.cursor()
+cursor.execute('''CREATE TABLE IF NOT EXISTS todos (id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT, description TEXT, completed BOOLEAN, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)''')
+db.commit()
+db.close()
+
+class TodoCreate(BaseModel):
+    title: str
+    description: str
+
+class TodoUpdate(BaseModel):
+    title: str = None
+    description: str = None
+    completed: bool = None
+
+class TodoResponse(BaseModel):
+    id: int
+    title: str
+    description: str
+    completed: bool
+    created_at: str
+
+@app.patch("/todos/{id}")
+def update_todo(id: int, todo: TodoUpdate):
+    db = sqlite3.connect("todos.db")
+    cursor = db.cursor()
+    fields = []
+    values = []
+
+    if todo.title is not None:
+        fields.append("title = ?")
+        values.append(todo.title)
+    if todo.description is not None:
+        fields.append("description = ?")
+        values.append(todo.description)
+    if todo.completed is not None:
+        fields.append("completed = ?")
+        values.append(todo.completed)
+
+    if not fields:
+        return {"error": "No fields provided for update"}
+
+    query = f'UPDATE todos SET {", ".join(fields)} WHERE id = ?'
+    values.append(id)
+    cursor.execute(query, values)
+    db.commit()
+    db.close()
+
+    return {"message": "Todo updated successfully"}
