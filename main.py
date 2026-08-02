@@ -1,14 +1,25 @@
-from fastapi import FastAPI, HTTPException
-import sqlite3
+from fastapi import FastAPI, HTTPException, Depends
+from sqlalchemy import create_engine, Column, Integer, String, Boolean, TIMESTAMP
+from sqlalchemy.orm import sessionmaker, declarative_base
+from sqlalchemy.ext.declarative import declarative_base
 from pydantic import BaseModel
 
 app = FastAPI()
 
-db = sqlite3.connect("todos.db")
-cursor = db.cursor()
-cursor.execute('''CREATE TABLE IF NOT EXISTS todos (id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT, description TEXT, completed BOOLEAN, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)''')
-db.commit()
-db.close()
+SQLALCHEMY_DATABASE_URL = "sqlite:///./todos.db"
+engine = create_engine(SQLALCHEMY_DATABASE_URL, connect_args={"check_same_thread": False})
+SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
+Base = declarative_base()
+
+class Todo(Base):
+    __tablename__ = "todos"
+    id = Column(Integer, primary_key=True, index=True)
+    title = Column(String, index=True)
+    description = Column(String)
+    completed = Column(Boolean, default=False)
+    created_at = Column(TIMESTAMP, server_default="CURRENT_TIMESTAMP")
+
+Base.metadata.create_all(bind=engine)
 
 class TodoCreate(BaseModel):
     title: str
@@ -26,63 +37,41 @@ class TodoResponse(BaseModel):
     completed: bool
     created_at: str
 
-@app.get("/todos", response_model=list[TodoResponse])
-def get_todos(skip: int = 0, limit: int = 20):
-    db = sqlite3.connect("todos.db")
-    cursor = db.cursor()
-    cursor.execute("SELECT * FROM todos LIMIT ? OFFSET ?", (limit, skip))
-    todos = cursor.fetchall()
-    db.close()
-    return [TodoResponse(id=row[0], title=row[1], description=row[2], completed=row[3], created_at=row[4]) for row in todos]
+    class Config:
+        orm_mode = True
 
-@app.post("/todos", response_model=TodoResponse)
-def create_todo(todo: TodoCreate):
-    db = sqlite3.connect("todos.db")
-    cursor = db.cursor()
-    cursor.execute("INSERT INTO todos (title, description, completed) VALUES (?, ?, ?) RETURNING id", (todo.title, todo.description, False))
-    todo_id = cursor.fetchone()[0]
+@app.post("/todos/", response_model=TodoResponse)
+async def create_todo(todo: TodoCreate, db: Session = Depends(SessionLocal)):
+    db_todo = Todo(**todo.dict())
+    db.add(db_todo)
     db.commit()
-    db.close()
-    return TodoResponse(id=todo_id, title=todo.title, description=todo.description, completed=False, created_at='')
-
-@app.put("/todos/{todo_id}", response_model=TodoResponse)
-def update_todo(todo_id: int, todo: TodoUpdate):
-    db = sqlite3.connect("todos.db")
-    cursor = db.cursor()
-    query = "UPDATE todos SET "
-    params = []
-    if todo.title is not None:
-        query += "title = ?, "
-        params.append(todo.title)
-    if todo.description is not None:
-        query += "description = ?, "
-        params.append(todo.description)
-    if todo.completed is not None:
-        query += "completed = ?, "
-        params.append(todo.completed)
-    query = query.rstrip(", ") + " WHERE id = ?"
-    params.append(todo_id)
-    cursor.execute(query, params)
-    db.commit()
-    db.close()
-    return get_todo(todo_id)
-
-@app.delete("/todos/{todo_id}")
-def delete_todo(todo_id: int):
-    db = sqlite3.connect("todos.db")
-    cursor = db.cursor()
-    cursor.execute("DELETE FROM todos WHERE id = ?", (todo_id,))
-    db.commit()
-    db.close()
-    return {"message": "Todo deleted"}
+    db.refresh(db_todo)
+    return db_todo
 
 @app.get("/todos/{todo_id}", response_model=TodoResponse)
-def get_todo(todo_id: int):
-    db = sqlite3.connect("todos.db")
-    cursor = db.cursor()
-    cursor.execute("SELECT * FROM todos WHERE id = ?", (todo_id,))
-    row = cursor.fetchone()
-    db.close()
-    if row is None:
+async def read_todo(todo_id: int, db: Session = Depends(SessionLocal)):
+    todo = db.query(Todo).filter(Todo.id == todo_id).first()
+    if todo is None:
         raise HTTPException(status_code=404, detail="Todo not found")
-    return TodoResponse(id=row[0], title=row[1], description=row[2], completed=row[3], created_at=row[4])
+    return todo
+
+@app.put("/todos/{todo_id}", response_model=TodoResponse)
+async def update_todo(todo_id: int, todo: TodoUpdate, db: Session = Depends(SessionLocal)):
+    db_todo = db.query(Todo).filter(Todo.id == todo_id).first()
+    if db_todo is None:
+        raise HTTPException(status_code=404, detail="Todo not found")
+    for key, value in todo.dict().items():
+        if value is not None:
+            setattr(db_todo, key, value)
+    db.commit()
+    db.refresh(db_todo)
+    return db_todo
+
+@app.delete("/todos/{todo_id}")
+async def delete_todo(todo_id: int, db: Session = Depends(SessionLocal)):
+    db_todo = db.query(Todo).filter(Todo.id == todo_id).first()
+    if db_todo is None:
+        raise HTTPException(status_code=404, detail="Todo not found")
+    db.delete(db_todo)
+    db.commit()
+    return {"detail": "Todo deleted"}
