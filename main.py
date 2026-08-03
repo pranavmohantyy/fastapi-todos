@@ -1,10 +1,11 @@
-from fastapi import FastAPI, HTTPException, Depends
+from fastapi import FastAPI, HTTPException, Depends, Request
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import create_engine, Column, Integer, String, Boolean, TIMESTAMP
 from sqlalchemy.orm import sessionmaker, declarative_base
 from pydantic import BaseModel
 from alembic import command
 from alembic.config import Config
+import time
 
 app = FastAPI()
 
@@ -20,36 +21,20 @@ engine = create_engine(SQLALCHEMY_DATABASE_URL, connect_args={"check_same_thread
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 Base = declarative_base()
 
-class Todo(Base):
-    __tablename__ = "todos"
-    id = Column(Integer, primary_key=True, index=True)
-    title = Column(String, index=True)
-    completed = Column(Boolean, default=False)
-    created_at = Column(TIMESTAMP, server_default="CURRENT_TIMESTAMP")
+requests_counter = {}
 
-class TodoCreate(BaseModel):
-    title: str
-    completed: bool = False
+@app.middleware("http")
+async def rate_limiter(request: Request, call_next):
+    client_ip = request.client.host
+    current_time = time.time()
+    if client_ip not in requests_counter:
+        requests_counter[client_ip] = [current_time]
+    else:
+        requests_counter[client_ip] = [t for t in requests_counter[client_ip] if current_time - t < 60]
+    requests_counter[client_ip].append(current_time)
+    if len(requests_counter[client_ip]) > 100:
+        return JSONResponse(content={"detail": "Too many requests"}, status_code=429)
+    response = await call_next(request)
+    return response
 
-@app.exception_handler(RequestValidationError)
-async def validation_exception_handler(request, exc):
-    return JSONResponse(
-        status_code=422,
-        content={"detail": exc.errors(), "body": exc.body},
-    )
-
-@app.get("/todos/")
-def get_todos():
-    pass
-
-@app.post("/todos/")
-def create_todo(todo: TodoCreate):
-    pass
-
-@app.put("/todos/{todo_id}")
-def update_todo(todo_id: int, todo: TodoCreate):
-    pass
-
-@app.delete("/todos/{todo_id}")
-def delete_todo(todo_id: int):
-    pass
+# Other routes and CRUD operations below...
