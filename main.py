@@ -29,9 +29,27 @@ class Todo(Base):
 
 class TodoCreate(BaseModel):
     title: str
+    completed: bool = False
 
-class TodoUpdate(BaseModel):
-    title: str = None
-    completed: bool = None
+@app.exception_handler(RequestValidationError)
+async def validation_exception_handler(request, exc):
+    return JSONResponse(
+        status_code=422,
+        content={"detail": exc.errors(), "body": exc.body},
+    )
 
-# additional CRUD operations and route definitions here
+@app.get("/todos/")
+def get_todos():
+    pass
+
+@app.post("/todos/")
+def create_todo(todo: TodoCreate):
+    pass
+
+@app.put("/todos/{todo_id}")
+def update_todo(todo_id: int, todo: TodoCreate):
+    pass
+
+@app.delete("/todos/{todo_id}")
+def delete_todo(todo_id: int):
+    pass
