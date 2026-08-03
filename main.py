@@ -1,1 +1,37 @@
-from fastapi import FastAPI, HTTPException, Depends\nfrom sqlalchemy import create_engine, Column, Integer, String, Boolean, TIMESTAMP\nfrom sqlalchemy.orm import sessionmaker, declarative_base\nfrom pydantic import BaseModel\nfrom alembic import command\nfrom alembic.config import Config\n\napp = FastAPI()\n\nSQLALCHEMY_DATABASE_URL = "sqlite:///./todos.db"\nengine = create_engine(SQLALCHEMY_DATABASE_URL, connect_args={"check_same_thread": False})\nSessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)\nBase = declarative_base()\n\nclass Todo(Base):\n    __tablename__ = "todos"\n    id = Column(Integer, primary_key=True, index=True)\n    title = Column(String, index=True)\n    completed = Column(Boolean, default=False)\n    created_at = Column(TIMESTAMP, server_default="CURRENT_TIMESTAMP")\n\nBase.metadata.create_all(bind=engine)\n\n# Alembic setup\nalembic_cfg = Config("alembic.ini")\ncommand.revision(alembic_cfg, message='Initial migration for todos table', autogenerate=True)\ncommand.upgrade(alembic_cfg, 'head')
+from fastapi import FastAPI, HTTPException, Depends
+from fastapi.middleware.cors import CORSMiddleware
+from sqlalchemy import create_engine, Column, Integer, String, Boolean, TIMESTAMP
+from sqlalchemy.orm import sessionmaker, declarative_base
+from pydantic import BaseModel
+from alembic import command
+from alembic.config import Config
+
+app = FastAPI()
+
+app.add_middleware(CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"]
+)
+
+SQLALCHEMY_DATABASE_URL = "sqlite:///./todos.db"
+engine = create_engine(SQLALCHEMY_DATABASE_URL, connect_args={"check_same_thread": False})
+SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
+Base = declarative_base()
+
+class Todo(Base):
+    __tablename__ = "todos"
+    id = Column(Integer, primary_key=True, index=True)
+    title = Column(String, index=True)
+    completed = Column(Boolean, default=False)
+    created_at = Column(TIMESTAMP, server_default="CURRENT_TIMESTAMP")
+
+class TodoCreate(BaseModel):
+    title: str
+
+class TodoUpdate(BaseModel):
+    title: str = None
+    completed: bool = None
+
+# additional CRUD operations and route definitions here
