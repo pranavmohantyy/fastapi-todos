@@ -1,1 +1,29 @@
-# Todo API\n\n## Overview\nA simple API to manage todos with full CRUD functionality.\n\n## Endpoints\n\n### Create Todo\n- `POST /todos/`\n- Request body: `{ "title": "string" }`\n- Response: Todo object\n\n### Read Todo\n- `GET /todos/{todo_id}`\n- Response: Todo object\n\n### Update Todo\n- `PUT /todos/{todo_id}`\n- Request body: `{ "title": "string", "completed": boolean }`\n- Response: Updated Todo object\n\n### Delete Todo\n- `DELETE /todos/{todo_id}`\n- Response: `{ "message": "Todo deleted" }`\n
+# Todo API
+
+## Overview
+A simple API to manage todos with full CRUD functionality.
+
+## Endpoints
+
+### Create Todo
+- `POST /todos/`
+- Request body: `{ "title": "string" }`
+- Response: Todo object
+
+### Read Todo
+- `GET /todos/{todo_id}`
+- Response: Todo object
+
+### Update Todo
+- `PUT /todos/{todo_id}`
+- Request body: `{ "title": "string", "completed": boolean }`
+- Response: Updated Todo object
+
+### Delete Todo
+- `DELETE /todos/{todo_id}`
+- Response: `{ "message": "Todo deleted" }`
+
+### Bulk Delete Todos
+- `DELETE /todos/bulk`
+- Request body: `{ "ids": [1, 2, 3] }`
+- Response: `{ "message": "Todos deleted" }`
